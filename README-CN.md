@@ -1,5 +1,16 @@
 # VMware-Policy
 
+<!-- weekly-highlights:2026-12-07:start -->
+## 本周更新 — 2026 年 12 月 7–13 日
+
+以下区分截至本次更新时的主线改动与已发布内容。
+
+- 本周没有新的运行时代码变更或包发布；家族统一验收继续使用已发布的 1.26.0 共享基线。
+- Monitor、Storage、VKS 在各自新版本中要求 Policy >=1.26.0；消费方依赖调整不等于 Policy 新发版，也不证明宿主已完成人工确认。
+
+详见[发布说明](RELEASE_NOTES.md)。
+<!-- weekly-highlights:2026-12-07:end -->
+
 <a id="readme-overview"></a>
 
 在 VMware Skills 家族中共享策略检查与审计证据。
