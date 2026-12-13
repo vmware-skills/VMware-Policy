@@ -1,5 +1,16 @@
 # VMware-Policy
 
+<!-- weekly-highlights:2026-12-07:start -->
+## This week — 7–13 December 2026
+
+Based on main and published releases at the time of this update.
+
+- No new runtime changes or package release this week; 1.26.0 remains the shared released baseline used for the coordinated family validation.
+- Monitor, Storage and VKS now require Policy >=1.26.0 in their own new releases. That consumer dependency change is not a new Policy release or proof of host-side human confirmation.
+
+See [release notes](RELEASE_NOTES.md) for details.
+<!-- weekly-highlights:2026-12-07:end -->
+
 <a id="readme-overview"></a>
 
 Use shared policy checks and audit evidence across the VMware Skills family.

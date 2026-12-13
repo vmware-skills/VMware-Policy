@@ -1145,6 +1145,20 @@ Tests: 34 → 52 passing (16 pattern engine + 2 decorator integration).
 
 # VMware Policy — Release Notes
 
+<!-- weekly-highlights:2026-12-07:start -->
+## This week — 7–13 December 2026
+
+Based on main and published releases at the time of this update.
+
+- No new runtime changes or package release this week; 1.26.0 remains the shared released baseline used for the coordinated family validation.
+- Monitor, Storage and VKS now require Policy >=1.26.0 in their own new releases. That consumer dependency change is not a new Policy release or proof of host-side human confirmation.
+
+### 中文
+
+- 本周没有新的运行时代码变更或包发布；家族统一验收继续使用已发布的 1.26.0 共享基线。
+- Monitor、Storage、VKS 在各自新版本中要求 Policy >=1.26.0；消费方依赖调整不等于 Policy 新发版，也不证明宿主已完成人工确认。
+<!-- weekly-highlights:2026-12-07:end -->
+
 ## v1.5.12 (2026-04-17)
 
 **Security & bug fixes from code review by @yjs-2026**
