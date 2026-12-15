@@ -159,3 +159,22 @@ def test_concurrent_creates_keep_every_token(token_file):
     for t in threads:
         t.join(5)
     assert tokens.list_tokens() == sorted(names)
+
+
+def test_cache_stamp_observes_ctime_even_when_inode_size_and_mtime_repeat():
+    """Linux can reuse an inode after two rapid token-file replacements."""
+    from types import SimpleNamespace
+
+    shared = dict(st_dev=1, st_ino=42, st_mtime_ns=100, st_size=70,
+                  st_mode=0o100600, st_uid=1000)
+
+    class PathWithStat:
+        def __init__(self, ctime):
+            self.ctime = ctime
+
+        def stat(self):
+            return SimpleNamespace(**shared, st_ctime_ns=self.ctime)
+
+    before = tokens.TokenStore._stat(PathWithStat(100))
+    after = tokens.TokenStore._stat(PathWithStat(200))
+    assert before != after
