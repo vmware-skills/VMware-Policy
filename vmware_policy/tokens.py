@@ -381,7 +381,13 @@ class TokenStore:
         # mtime tick (coarse filesystems, scripted rotation) is still seen.
         # Mode and owner too: a chmod/chown changes neither of the others, and the
         # permission checks run only on a re-read (review LOW-1).
-        return (st.st_ino, st.st_mtime_ns, st.st_size, st.st_mode, st.st_uid)
+        # Linux may recycle an inode across revoke/create replacements. mtime
+        # can be restored by rotation scripts, so ctime must invalidate the cache
+        # too. Device identity avoids treating cross-filesystem replacements alike.
+        return (
+            st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns,
+            st.st_size, st.st_mode, st.st_uid,
+        )
 
     @staticmethod
     def _dir_mode(path: Path) -> tuple[int, int] | None:

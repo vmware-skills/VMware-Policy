@@ -6,6 +6,11 @@
 
 中文：失败帧新增统一错误视图，保留旧文本、业务字段、成功/预览结果与安全机制；提供公共分页 helper。先发布共享库再迁移组件，VDI/PrivateAI 本阶段保留旧 truncated 语义并增加 next_offset。
 
+## Unreleased
+
+- Include ctime and device identity in token-store cache stamps so inode reuse with a restored mtime does not hide revocation; add a deterministic Linux-collision regression.
+- token 缓存指纹补充 ctime 与设备标识，防止 inode 复用且 mtime 恢复时漏掉撤销，并补充确定性回归。
+
 ## v1.24.4 — audit error minimization and undo-store recovery
 
 * Update public author/project contact metadata to `zhouwei008@gmail.com`.
