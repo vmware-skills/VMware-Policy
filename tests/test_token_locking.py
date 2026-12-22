@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 import multiprocessing
 import os
 import queue
@@ -65,6 +67,55 @@ def _slow_reads():
         setattr(tokens, name, slow)
 
 
+def _error_codes(exc):
+    chain = []
+    while exc is not None and len(chain) < 4:
+        chain.append({"type": type(exc).__name__, "errno": getattr(exc, "errno", None),
+                      "winerror": getattr(exc, "winerror", None)})
+        exc = exc.__cause__
+    return chain
+
+
+@contextlib.contextmanager
+def _lock_observations(events, *, api=None):
+    # Instrument the existing CRT call only; its mode and retry behavior are unchanged.
+    if api is None:
+        if os.name != "nt":
+            yield
+            return
+        import msvcrt
+        api = msvcrt
+    msvcrt = api
+    original = msvcrt.locking
+    acquired_at = None
+
+    def observed(fd, mode, count):
+        nonlocal acquired_at
+        started = time.monotonic()
+        event = {"phase": "acquire" if mode == msvcrt.LK_LOCK else "release",
+                 "started_monotonic": started, "pid": os.getpid()}
+        try:
+            value = original(fd, mode, count)
+            event["ok"] = True
+            if mode == msvcrt.LK_LOCK:
+                acquired_at = time.monotonic()
+            elif acquired_at is not None:
+                event["held_seconds"] = started - acquired_at
+            return value
+        except OSError as exc:
+            event.update(ok=False, errors=_error_codes(exc))
+            raise
+        finally:
+            event["elapsed_seconds"] = time.monotonic() - started
+            events.append(event)
+
+    msvcrt.locking = observed
+    try:
+        yield
+    finally:
+        msvcrt.locking = original
+
+
 def _create_worker(path, role_mode, name, start, results, delay=False, windows_shim=False):
     if windows_shim:
         import fcntl as kernel
@@ -77,12 +128,20 @@ def _create_worker(path, role_mode, name, start, results, delay=False, windows_s
         sys.modules["fcntl"] = None
     if delay:
         _slow_reads()
+    events = []
+    diagnostic = {"manager": name, "pid": os.getpid(), "lock_calls": events}
     start.wait(timeout=30)
+    started = time.monotonic()
     try:
-        secret = tokens.create_token(name, Path(path), role="reader" if role_mode else None)
-        results.put((name, secret, None))
+        # Only process workers wrap msvcrt; thread tests share the module.
+        with _lock_observations(events) if delay else contextlib.nullcontext():
+            secret = tokens.create_token(name, Path(path), role="reader" if role_mode else None)
+        error = None
     except Exception as exc:
-        results.put((name, None, type(exc).__name__))
+        secret, error = None, type(exc).__name__
+        diagnostic["errors"] = _error_codes(exc)
+    diagnostic["elapsed_seconds"] = time.monotonic() - started
+    results.put((name, secret, error, diagnostic))
 
 
 class TokenUpdateLossError(AssertionError):
@@ -93,7 +152,7 @@ class TokenUpdateLossError(AssertionError):
         super().__init__(f"token-race-result={reason}")
 
 
-def _create_group(path, role_mode, *, processes, windows_shim=False):
+def _create_group(path, role_mode, *, processes, windows_shim=False, record_property=None):
     ctx = multiprocessing.get_context("spawn") if processes else None
     start = ctx.Barrier(12) if ctx else threading.Barrier(12)
     results = ctx.Queue() if ctx else queue.Queue()
@@ -120,12 +179,14 @@ def _create_group(path, role_mode, *, processes, windows_shim=False):
     if processes:
         assert all(worker.exitcode == 0 for worker in workers), "token manager process failed"
     rows = [results.get(timeout=5) for _ in workers]
-    errors = [error for _, _, error in rows if error]
+    if record_property is not None:
+        record_property("manager_diagnostics", json.dumps([row[3] for row in rows]))
+    errors = [error for _, _, error, _ in rows if error]
     assert not errors, f"token manager errors: {errors}"
     if tokens.list_tokens(path) != sorted(f"user{i}" for i in range(12)):
         raise TokenUpdateLossError("lost_updates")
     store = tokens.TokenStore(path)
-    valid = all(store.identify(secret) == name for name, secret, _ in rows)
+    valid = all(store.identify(secret) == name for name, secret, _, _ in rows)
     if not valid:
         raise TokenUpdateLossError("invalid_returned_secret")
     assert all(store.role_of(f"user{i}") == ("reader" if role_mode else "admin") for i in range(12))
@@ -210,7 +271,7 @@ def test_native_create_keeps_all_updates(
 
             monkeypatch.setattr(tokens, name, slow)
     try:
-        _create_group(path, role_mode, processes=processes)
+        _create_group(path, role_mode, processes=processes, record_property=record_property)
     except TokenUpdateLossError as exc:
         record_property("completed_error_free_managers", "12")
         record_property("token_race_result", exc.reason)
@@ -335,30 +396,48 @@ def test_native_mixed_operations_are_serializable(tmp_path, processes):
     _mixed_group(tmp_path, processes=processes)
 
 
-def _hold_lock(path, ready, release):
-    with tokens._exclusive(Path(path)):
-        ready.set()
-        release.wait(timeout=40)
+def _hold_lock(path, channel):
+    try:
+        with tokens._exclusive(Path(path)):
+            channel.send_bytes(b"ready")
+            if channel.poll(40):
+                channel.recv_bytes()
+    finally:
+        channel.close()
 
 
 def _holder(path):
     ctx = multiprocessing.get_context("spawn")
-    ready, release = ctx.Event(), ctx.Event()
-    process = ctx.Process(target=_hold_lock, args=(str(path), ready, release))
+    parent, child = ctx.Pipe()
+    process = ctx.Process(target=_hold_lock, args=(str(path), child))
     process.start()
-    if not ready.wait(30):
+    child.close()
+    if not parent.poll(30) or parent.recv_bytes() != b"ready":
         process.terminate()
         process.join(5)
+        parent.close()
         raise AssertionError("native lock holder did not start")
-    return process, release
+    return process, parent
+
+
+def _release_holder(process, release):
+    # Pipe send has no cross-process Condition state left behind by terminate().
+    if process.is_alive():
+        try:
+            release.send_bytes(b"release")
+        except (BrokenPipeError, EOFError, OSError):
+            pass
 
 
 def _stop_holder(process, release):
-    release.set()
-    process.join(5)
-    if process.is_alive():
-        process.terminate()
+    try:
+        _release_holder(process, release)
         process.join(5)
+        if process.is_alive():
+            process.terminate()
+            process.join(5)
+    finally:
+        release.close()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="requires native Windows region locks")
@@ -366,7 +445,7 @@ def test_native_competitor_waits_then_succeeds(tmp_path):
     path = tmp_path / "mcp-tokens"
     _seed(path, False)
     process, release = _holder(path)
-    timer = threading.Timer(0.25, release.set)
+    timer = threading.Timer(0.25, _release_holder, args=(process, release))
     timer.start()
     started = time.monotonic()
     try:
@@ -423,7 +502,7 @@ def test_native_case_variants_use_the_same_lock(tmp_path):
     if not alias.exists() or not alias.samefile(path):
         pytest.skip("fixture filesystem does not provide case-insensitive aliases")
     process, release = _holder(path)
-    timer = threading.Timer(0.25, release.set)
+    timer = threading.Timer(0.25, _release_holder, args=(process, release))
     timer.start()
     started = time.monotonic()
     try:
@@ -547,3 +626,59 @@ def test_native_interrupted_migration_recovers_under_same_lock(tmp_path):
     valid = store.identify(secret) == "recover"
     assert valid
     assert store.role_of("recover") == "reader"
+
+
+def test_stopping_an_exited_holder_does_not_touch_release():
+    class Exited:
+        def is_alive(self):
+            return False
+
+        def join(self, timeout):
+            pass
+
+    class Release:
+        closed = False
+
+        def set(self):
+            raise AssertionError("dead holder Event must not be touched")
+
+        def send_bytes(self, data):
+            raise AssertionError("dead holder channel must not be touched")
+
+        def close(self):
+            self.closed = True
+
+    release = Release()
+    _stop_holder(Exited(), release)
+    assert release.closed
+
+
+
+def test_holder_termination_cleanup_releases_kernel_lock(tmp_path):
+    test_native_process_termination_releases_region(tmp_path)
+
+
+def test_holder_normal_cleanup_closes_channel(tmp_path):
+    process, channel = _holder(tmp_path / "mcp-tokens")
+    _stop_holder(process, channel)
+    assert process.exitcode == 0
+    assert channel.closed
+
+
+def test_lock_observations_keep_underlying_error_and_timing():
+    error = PermissionError(13, "synthetic contention")
+    error.winerror = 33
+
+    def failing(fd, mode, count):
+        raise error
+
+    api = types.SimpleNamespace(LK_LOCK=1, LK_UNLCK=2, locking=failing)
+    events = []
+    with _lock_observations(events, api=api):
+        with pytest.raises(PermissionError) as raised:
+            api.locking(5, api.LK_LOCK, 1)
+    assert raised.value is error
+    assert api.locking is failing
+    assert events[0]["phase"] == "acquire" and not events[0]["ok"]
+    assert events[0]["elapsed_seconds"] >= 0
+    assert events[0]["errors"] == [{"type": "PermissionError", "errno": 13, "winerror": 33}]
