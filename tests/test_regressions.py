@@ -16,6 +16,7 @@ Covers:
 import asyncio
 import json
 import logging
+import os
 import sqlite3
 import threading
 
@@ -317,7 +318,7 @@ class TestSingletonHygiene:
 
 @pytest.mark.unit
 class TestRotationWalCheckpoint:
-    def test_rotation_preserves_wal_resident_rows(self, tmp_path, monkeypatch):
+    def test_rotation_preserves_wal_resident_rows(self, tmp_path, monkeypatch, caplog):
         db = tmp_path / "audit.db"
         engine = AuditEngine(db)
         # Hold a second connection open so SQLite does NOT auto-checkpoint
@@ -336,6 +337,17 @@ class TestRotationWalCheckpoint:
             holder.close()
 
         archives = list(tmp_path.glob("audit.*.db"))
+        expected_archived_rows = 3
+        expected_active_tool = "after_rotate"
+        if os.name == "nt" and not archives:
+            # Windows may refuse renaming a DB while another reader holds it.
+            # The failed rotation must still preserve all rows and be visible.
+            assert "Audit DB rotation failed" in caplog.text
+            assert len(engine.query(limit=10)) == 4
+            engine.log(skill="s", tool="after_reader_closed")
+            archives = list(tmp_path.glob("audit.*.db"))
+            expected_archived_rows = 4
+            expected_active_tool = "after_reader_closed"
         assert len(archives) == 1
         # Without the pre-rename checkpoint, the 3 rows would be stranded in
         # the orphaned -wal sidecar and the archive would be empty.
@@ -344,11 +356,11 @@ class TestRotationWalCheckpoint:
             count = conn.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
         finally:
             conn.close()
-        assert count == 3
+        assert count == expected_archived_rows
 
         rows = engine.query(limit=10)
         assert len(rows) == 1
-        assert rows[0]["tool"] == "after_rotate"
+        assert rows[0]["tool"] == expected_active_tool
 
 
 # ── 8. detect_agent / __all__ hygiene ─────────────────────────────────
@@ -513,3 +525,27 @@ class TestPolicyGlobMatching:
         engine = PolicyEngine(rules_path=rules)
         assert engine.check_allowed("vm_delete").allowed is False
         assert engine.check_allowed("vm_info").allowed is True
+
+
+def test_a_failed_rotation_keeps_the_new_row_and_reports_the_failure(tmp_path, monkeypatch, caplog):
+    from pathlib import Path
+
+    db = tmp_path / "audit.db"
+    engine = AuditEngine(db)
+    engine.log(skill="s", tool="before")
+    monkeypatch.setattr(audit_mod, "_MAX_DB_SIZE_BYTES", 1)
+    original = Path.rename
+
+    def blocked(path, target):
+        if path == db:
+            raise PermissionError("reader holds the database")
+        return original(path, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "rename", blocked)
+        engine.log(skill="s", tool="during")
+    assert "Audit DB rotation failed" in caplog.text
+    assert {row["tool"] for row in engine.query(limit=10)} == {"before", "during"}
+    engine.log(skill="s", tool="after")
+    assert len(list(tmp_path.glob("audit.*.db"))) == 1
+    assert [row["tool"] for row in engine.query(limit=10)] == ["after"]

@@ -20,6 +20,15 @@ from vmware_policy import hostpaths
 from vmware_policy.hostpaths import HostPathRefusedError, check_host_path
 
 
+def _symlink_or_skip(path, target, *, target_is_directory=False):
+    try:
+        path.symlink_to(target, target_is_directory=target_is_directory)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows account lacks symbolic-link privilege (1314)")
+        raise
+
+
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     home = tmp_path / "home"
@@ -27,6 +36,7 @@ def home(tmp_path, monkeypatch):
     (home / ".vmware-aiops").mkdir()
     (home / "work").mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("OPS_HOME", str(home / ".vmware"))
     for k in [k for k in os.environ if k.startswith("VMWARE_") and k.endswith("_CONFIG")]:
         monkeypatch.delenv(k)
@@ -66,11 +76,11 @@ def test_tilde_and_dotdot_are_resolved(home):
 @pytest.mark.unit
 def test_a_symlink_into_a_protected_dir_is_refused(home):
     link = home / "work" / "innocent"
-    link.symlink_to(home / ".vmware")
+    _symlink_or_skip(link, home / ".vmware", target_is_directory=True)
     with pytest.raises(HostPathRefusedError):
         check_host_path(str(link / "mcp-tokens"))
     file_link = home / "work" / "tokens.txt"
-    file_link.symlink_to(home / ".vmware" / "mcp-tokens")
+    _symlink_or_skip(file_link, home / ".vmware" / "mcp-tokens")
     with pytest.raises(HostPathRefusedError):
         check_host_path(str(file_link))
 
@@ -208,6 +218,7 @@ def test_letter_case_does_not_bypass_the_check(home, rel):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("p", ["/dev/fd/3", "/dev/stdin", "/proc/self/fd/3", "/proc/1/environ"])
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX /dev and /proc namespaces")
 def test_device_and_proc_paths_are_refused(home, p):
     with pytest.raises(HostPathRefusedError):
         check_host_path(p)
@@ -240,7 +251,7 @@ def test_over_the_network_only_the_file_root_is_allowed(home, network_caller, mo
         with pytest.raises(HostPathRefusedError, match="VMWARE_MCP_FILE_ROOT"):
             check_host_path(str(bad))
     # a symlink inside the root that leads out is followed, then refused
-    (root / "out").symlink_to(home / ".ssh", target_is_directory=False)
+    _symlink_or_skip(root / "out", home / ".ssh", target_is_directory=True)
     with pytest.raises(HostPathRefusedError):
         check_host_path(str(root / "out" / "authorized_keys"))
 

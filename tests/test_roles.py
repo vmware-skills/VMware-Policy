@@ -135,6 +135,7 @@ def _write(path, text, mode=0o600):
     os.chmod(path, mode)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_role_file_reloads_on_change(tmp_path):
     path = tmp_path / "roles.yaml"
     _write(path, GOOD)
@@ -295,3 +296,17 @@ def test_a_skill_may_name_its_target_argument_differently():
     role = parse_roles(text)[0]["storage-operator"]
     assert decide(role, "avi", "list_virtual_services", {"controller": None}).allowed
     assert not decide(role, "avi", "list_virtual_services", {"controller": "ctrl-lab"}).allowed
+
+
+def test_unknown_permissions_refuse_custom_roles_and_keep_builtins(tmp_path, monkeypatch):
+    from vmware_policy import fsperms
+
+    monkeypatch.setattr(fsperms, "POSIX_PERMISSIONS", False)
+    path = tmp_path / "roles.yaml"
+    _write(path, GOOD)
+    store = RoleFile(path)
+    role, reason = store.get("planner")
+    assert role is None and reason
+    assert fsperms.check_secret_file(path).verdict == "unknown"
+    assert store.get("reader")[0] is READER
+    assert store.get("admin")[0] is ADMIN

@@ -31,7 +31,12 @@ def test_create_returns_the_secret_once_and_stores_only_a_hash(token_file):
     assert secret not in text
     assert "alice" in text
     assert len(secret) >= 32  # >= 128 bits of entropy, url-safe
-    assert stat.S_IMODE(os.stat(token_file).st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE(os.stat(token_file).st_mode) == 0o600
+    else:
+        from vmware_policy.fsperms import check_secret_file
+
+        assert check_secret_file(token_file).verdict == "unknown"
 
 
 @pytest.mark.unit
@@ -79,6 +84,7 @@ def test_revoking_an_unknown_name_is_an_error(token_file):
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_a_group_or_world_readable_file_is_refused(token_file):
     tokens.create_token("alice")
     os.chmod(token_file, 0o644)

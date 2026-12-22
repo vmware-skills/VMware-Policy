@@ -140,6 +140,7 @@ def test_reader_sees_and_calls_only_read_tools_without_escapes(enabled, ops_home
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_custom_role_allow_write_and_targets(enabled, ops_home):  # noqa: F811
     names, results = _list_and_calls(
         enabled["ops"],
@@ -233,6 +234,7 @@ def test_no_caller_in_a_network_process_is_refused(enabled):
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_a_role_naming_a_tool_this_server_lacks_is_refused(enabled, ops_home):  # noqa: F811
     """Closed set (D-20): a typo in allow_write must not silently grant nothing — refuse."""
     text = ROLES.replace("allow_write: [set_thing]", "allow_write: [set_thing, no_such_tool]")
@@ -244,6 +246,7 @@ def test_a_role_naming_a_tool_this_server_lacks_is_refused(enabled, ops_home):  
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_a_pre_2_0_name_in_allow_write_is_not_unknown(enabled, ops_home):  # noqa: F811
     roles.register_registry("storage", {"rescan_storage": False, "get_thing": True})
     text = ROLES.replace("allow_write: [set_thing]", "allow_write: [storage_rescan]")
