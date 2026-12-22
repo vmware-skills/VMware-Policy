@@ -67,7 +67,10 @@ def test_initialisation_is_retried_so_a_fixed_directory_starts_recording(tmp_pat
     assert engine.lost_rows == 1
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file permissions")
+@pytest.mark.skipif(
+    not hasattr(os, "geteuid") or os.geteuid() == 0,
+    reason="requires non-root POSIX permission enforcement",
+)
 def test_a_failed_insert_is_reported_on_stderr_and_counted(tmp_path, capsys):
     db = tmp_path / "audit.db"
     engine = AuditEngine(db)
