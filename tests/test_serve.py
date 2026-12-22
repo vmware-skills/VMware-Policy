@@ -18,7 +18,7 @@ import anyio  # noqa: E402
 import httpx  # noqa: E402
 from mcp.server.fastmcp import FastMCP  # noqa: E402
 
-from vmware_policy import serve, tokens  # noqa: E402
+from vmware_policy import fsperms, serve, tokens  # noqa: E402
 from vmware_policy.decorators import vmware_tool  # noqa: E402
 
 ACCEPT = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
@@ -458,11 +458,15 @@ def test_the_self_check_passes_when_auth_is_on(ops_home, monkeypatch):
 
 
 @pytest.mark.unit
-def test_an_open_token_file_is_a_clean_refusal(ops_home, capsys):
+@pytest.mark.skipif(not fsperms.POSIX_PERMISSIONS, reason="requires POSIX mode enforcement")
+def test_an_open_token_file_is_a_clean_refusal(ops_home, capsys, monkeypatch):
     import os as _os
 
     tokens.create_token("alice")
     _os.chmod(tokens.token_file(), 0o644)
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
     with pytest.raises(SystemExit) as excinfo:
         serve.run_server(_server(), skill="storage", transport="http")
     assert excinfo.value.code == 2
@@ -586,3 +590,12 @@ def test_gate_invariants_under_random_load():
 
     anyio.run(main)
     assert len(finished) == 200
+
+
+@pytest.mark.unit
+def test_unknown_token_permissions_allow_reading_without_claiming_acl_safety(ops_home, monkeypatch):
+    monkeypatch.setattr(fsperms, "POSIX_PERMISSIONS", False)
+    secret = tokens.create_token("alice")
+    check = fsperms.check_secret_file(tokens.token_file())
+    assert check.verdict == "unknown"
+    assert tokens.TokenStore().identify(secret) == "alice"
