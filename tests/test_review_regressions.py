@@ -8,6 +8,7 @@ removed features were retired along with them.)
 
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -100,11 +101,14 @@ def test_policy_command_registers_before_main_guard():
     )
 
 
-def test_policy_command_works_via_module_execution():
+@pytest.mark.parametrize("inherited_encoding", ["utf-8", "gbk"])
+def test_policy_command_works_via_module_execution(monkeypatch, inherited_encoding):
+    monkeypatch.setenv("PYTHONIOENCODING", inherited_encoding)
     proc = subprocess.run(
         [sys.executable, "-m", "vmware_policy.cli", "policy"],
         capture_output=True,
         text=True, encoding="utf-8",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         timeout=60,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr

@@ -32,3 +32,5 @@ Conversation/model evaluation is also separate from `pytest`; local mocks do not
 CI runs the local regression contract; it does not certify lab/UAT. See [中文说明](TESTING-CN.md).
 
 Windows coverage separates unavailable POSIX device/proc namespaces and verifiable permission-dependent custom-role cases from the real unknown-permission/custom-role-refusal contract. Link tests report privilege1314 as missing prerequisites. Token concurrent-create loss and subprocess capture evidence remain separate unresolved cases. WAL rotation tests distinguish a held-reader rename refusal (all rows retained and warning visible) from successful rotation after that reader closes; native Windows confirmation remains required.
+
+The module-entry subprocess test explicitly matches child stdout/stderr UTF-8 encoding to strict parent capture, including an inherited GBK encoding counterexample.
