@@ -8,6 +8,7 @@ removed features were retired along with them.)
 
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -100,15 +101,34 @@ def test_policy_command_registers_before_main_guard():
     )
 
 
-def test_policy_command_works_via_module_execution():
-    proc = subprocess.run(
+def _run_policy_module():
+    # The child prints non-ASCII text (the baseline explanation's em dash).
+    # Windows pipes default to the ANSI code page while the parent decodes
+    # UTF-8, so pin the child's stdio encoding to match the capture.
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    return subprocess.run(
         [sys.executable, "-m", "vmware_policy.cli", "policy"],
         capture_output=True,
         text=True, encoding="utf-8",
         timeout=60,
+        env=env,
     )
+
+
+def test_policy_command_works_via_module_execution():
+    proc = _run_policy_module()
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "Rules in force" in proc.stdout
+
+
+def test_policy_module_output_is_decodable_on_a_non_utf8_console(monkeypatch, tmp_path):
+    monkeypatch.setenv("PYTHONIOENCODING", "gbk")
+    monkeypatch.setenv("OPS_HOME", str(tmp_path / ".vmware"))
+    proc = _run_policy_module()
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "Rules in force" in proc.stdout
+    assert "—" in proc.stdout
+    assert proc.stdout.rstrip().endswith("Pass --operation to see what happens to a specific call.")
 
 
 # ---------------------------------------------------------------------------
