@@ -21,6 +21,7 @@ vCenter: every caller of an endpoint acts with that server's account (D-12).
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import hmac
 import os
@@ -28,6 +29,7 @@ import re
 import secrets
 import stat
 import threading
+import time
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -172,6 +174,35 @@ def _write_v2(path: Path, entries: Mapping[str, tuple[str, str]]) -> None:
 _WINDOWS_MANAGEMENT_LOCK = threading.Lock()
 
 
+_WINDOWS_REGION_WAIT_SECONDS = 10.0
+_WINDOWS_REGION_POLL_SECONDS = 0.05
+
+
+def _acquire_windows_region(fd: int, crt) -> None:
+    """Wait for this region only; non-contention failures leave immediately."""
+    deadline = time.monotonic() + _WINDOWS_REGION_WAIT_SECONDS
+    last_busy: OSError | None = None
+    while True:
+        if time.monotonic() >= deadline:
+            raise TokenError(
+                "Timed out waiting 10 seconds for the token management lock. "
+                "Token files were not changed."
+            ) from last_busy
+        # Seek errors are outside the contention handler, even if errno is EACCES.
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            crt.locking(fd, crt.LK_NBLCK, 1)
+        except OSError as exc:
+            if exc.errno != errno.EACCES or getattr(exc, "winerror", None) not in (None, 33):
+                raise
+            last_busy = exc
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(_WINDOWS_REGION_POLL_SECONDS, remaining))
+        else:
+            return
+
+
 @contextlib.contextmanager
 def _windows_exclusive(path: Path) -> Iterator[None]:
     with _WINDOWS_MANAGEMENT_LOCK:
@@ -195,8 +226,7 @@ def _windows_exclusive(path: Path) -> Iterator[None]:
                     "Cannot open the token management lock. Token files were not changed."
                 ) from exc
             try:
-                os.lseek(fd, 0, os.SEEK_SET)
-                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+                _acquire_windows_region(fd, msvcrt)
             except OSError as exc:
                 raise TokenError(
                     "Cannot acquire the token management lock. Token files were not changed. "

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import multiprocessing
 import os
@@ -20,6 +21,7 @@ from vmware_policy import tokens
 
 class FakeCRT:
     LK_LOCK = 1
+    LK_NBLCK = 3
     LK_UNLCK = 2
 
     def __init__(self):
@@ -31,10 +33,11 @@ class FakeCRT:
     def locking(self, fd, mode, count):
         self.fds.add(fd)
         self.calls.append((os.lseek(fd, 0, os.SEEK_CUR), mode, count, os.get_inheritable(fd)))
-        if mode == self.LK_LOCK:
+        if mode in (self.LK_LOCK, self.LK_NBLCK):
             if self.fail == "acquire":
                 raise OSError("synthetic acquisition failure")
-            self.mutex.acquire()
+            if not self.mutex.acquire(blocking=False):
+                raise PermissionError(errno.EACCES, "synthetic locked region")
         else:
             self.mutex.release()
             if self.fail == "release":
@@ -78,7 +81,7 @@ def _error_codes(exc):
 
 @contextlib.contextmanager
 def _lock_observations(events, *, api=None):
-    # Instrument the existing CRT call only; its mode and retry behavior are unchanged.
+    # Observe each native lock attempt without changing its result or timing.
     if api is None:
         if os.name != "nt":
             yield
@@ -92,12 +95,12 @@ def _lock_observations(events, *, api=None):
     def observed(fd, mode, count):
         nonlocal acquired_at
         started = time.monotonic()
-        event = {"phase": "acquire" if mode == msvcrt.LK_LOCK else "release",
+        event = {"phase": "acquire" if mode in (msvcrt.LK_LOCK, msvcrt.LK_NBLCK) else "release",
                  "started_monotonic": started, "pid": os.getpid()}
         try:
             value = original(fd, mode, count)
             event["ok"] = True
-            if mode == msvcrt.LK_LOCK:
+            if mode in (msvcrt.LK_LOCK, msvcrt.LK_NBLCK):
                 acquired_at = time.monotonic()
             elif acquired_at is not None:
                 event["held_seconds"] = started - acquired_at
@@ -122,9 +125,17 @@ def _create_worker(path, role_mode, name, start, results, delay=False, windows_s
 
         def locking(fd, mode, count):
             assert os.lseek(fd, 0, os.SEEK_CUR) == 0 and count == 1
-            kernel.flock(fd, kernel.LOCK_EX if mode == 1 else kernel.LOCK_UN)
+            try:
+                operation = kernel.LOCK_UN if mode == 2 else kernel.LOCK_EX
+                if mode == 3:
+                    operation |= kernel.LOCK_NB
+                kernel.flock(fd, operation)
+            except BlockingIOError as exc:
+                raise PermissionError(errno.EACCES, "simulated Windows region contention") from exc
 
-        sys.modules["msvcrt"] = types.SimpleNamespace(LK_LOCK=1, LK_UNLCK=2, locking=locking)
+        sys.modules["msvcrt"] = types.SimpleNamespace(
+            LK_LOCK=1, LK_NBLCK=3, LK_UNLCK=2, locking=locking
+        )
         sys.modules["fcntl"] = None
     if delay:
         _slow_reads()
@@ -386,7 +397,7 @@ def test_windows_descriptor_is_closed_after_body_error(tmp_path, windows_adapter
             raise ValueError("body failed")
     with tokens._exclusive(path):
         pass
-    assert [mode for _, mode, _, _ in windows_adapter.calls] == [1, 2, 1, 2]
+    assert [mode for _, mode, _, _ in windows_adapter.calls] == [3, 2, 3, 2]
     assert (tmp_path / "mcp-tokens.lock").exists()
 
 
@@ -460,7 +471,7 @@ def test_native_competitor_waits_then_succeeds(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="requires native Windows region locks")
-def test_native_competitor_exhausts_crt_retries_without_writing(tmp_path):
+def test_native_competitor_times_out_without_writing(tmp_path):
     path = tmp_path / "mcp-tokens"
     _seed(path, True)
     before = (path.read_bytes(), tokens.v2_file(path).read_bytes())
@@ -469,8 +480,8 @@ def test_native_competitor_exhausts_crt_retries_without_writing(tmp_path):
     try:
         with pytest.raises(tokens.TokenError, match="not changed"):
             tokens.create_token("blocked", path, role="reader")
-        assert time.monotonic() - started >= 8, (
-            "CRT must wait rather than silently bypass contention"
+        assert time.monotonic() - started >= 10, (
+            "The region budget must expire rather than bypass contention"
         )
         assert (path.read_bytes(), tokens.v2_file(path).read_bytes()) == before
     finally:
@@ -672,11 +683,11 @@ def test_lock_observations_keep_underlying_error_and_timing():
     def failing(fd, mode, count):
         raise error
 
-    api = types.SimpleNamespace(LK_LOCK=1, LK_UNLCK=2, locking=failing)
+    api = types.SimpleNamespace(LK_LOCK=1, LK_NBLCK=3, LK_UNLCK=2, locking=failing)
     events = []
     with _lock_observations(events, api=api):
         with pytest.raises(PermissionError) as raised:
-            api.locking(5, api.LK_LOCK, 1)
+            api.locking(5, api.LK_NBLCK, 1)
     assert raised.value is error
     assert api.locking is failing
     assert events[0]["phase"] == "acquire" and not events[0]["ok"]
