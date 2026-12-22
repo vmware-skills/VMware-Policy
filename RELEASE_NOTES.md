@@ -8,6 +8,9 @@
 
 ## Unreleased
 
+- Serialize cooperating Windows token-management threads/processes with a stable CRT region lock; fail before updates on lock acquisition errors and report possible committed state on cleanup errors. POSIX flock, formats and read-only authentication remain unchanged.
+- Windows协作token管理器新增线程/区域锁；加锁失败在写前拒绝，清理失败明确可能已提交；POSIX flock、格式及只读认证保持。
+
 - Include ctime and device identity in token-store cache stamps so inode reuse with a restored mtime does not hide revocation; add a deterministic Linux-collision regression.
 - token 缓存指纹补充 ctime 与设备标识，防止 inode 复用且 mtime 恢复时漏掉撤销，并补充确定性回归。
 
