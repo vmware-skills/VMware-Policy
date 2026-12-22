@@ -85,6 +85,14 @@ def _create_worker(path, role_mode, name, start, results, delay=False, windows_s
         results.put((name, None, type(exc).__name__))
 
 
+class TokenUpdateLossError(AssertionError):
+    """Only a completed, error-free manager group can report a lost update."""
+
+    def __init__(self, reason):
+        self.reason = reason
+        super().__init__(f"token-race-result={reason}")
+
+
 def _create_group(path, role_mode, *, processes, windows_shim=False):
     ctx = multiprocessing.get_context("spawn") if processes else None
     start = ctx.Barrier(12) if ctx else threading.Barrier(12)
@@ -109,13 +117,17 @@ def _create_group(path, role_mode, *, processes, windows_shim=False):
             worker.terminate()
             worker.join(5)
     assert not alive, "token managers did not exit within the test window"
+    if processes:
+        assert all(worker.exitcode == 0 for worker in workers), "token manager process failed"
     rows = [results.get(timeout=5) for _ in workers]
     errors = [error for _, _, error in rows if error]
     assert not errors, f"token manager errors: {errors}"
-    assert tokens.list_tokens(path) == sorted(f"user{i}" for i in range(12))
+    if tokens.list_tokens(path) != sorted(f"user{i}" for i in range(12)):
+        raise TokenUpdateLossError("lost_updates")
     store = tokens.TokenStore(path)
     valid = all(store.identify(secret) == name for name, secret, _ in rows)
-    assert valid, "returned synthetic secrets must remain valid"
+    if not valid:
+        raise TokenUpdateLossError("invalid_returned_secret")
     assert all(store.role_of(f"user{i}") == ("reader" if role_mode else "admin") for i in range(12))
     if processes:
         results.close()
@@ -182,7 +194,9 @@ def test_windows_unlock_error_reports_possible_commit(tmp_path, windows_adapter)
 @pytest.mark.skipif(os.name != "nt", reason="requires native Windows region locks")
 @pytest.mark.parametrize("role_mode", [False, True], ids=["legacy", "v2"])
 @pytest.mark.parametrize("processes", [False, True], ids=["threads", "processes"])
-def test_native_create_keeps_all_updates(tmp_path, monkeypatch, role_mode, processes):
+def test_native_create_keeps_all_updates(
+    tmp_path, monkeypatch, record_property, role_mode, processes
+):
     path = tmp_path / "mcp-tokens"
     _seed(path, role_mode)
     if not processes:
@@ -195,7 +209,14 @@ def test_native_create_keeps_all_updates(tmp_path, monkeypatch, role_mode, proce
                 return result
 
             monkeypatch.setattr(tokens, name, slow)
-    _create_group(path, role_mode, processes=processes)
+    try:
+        _create_group(path, role_mode, processes=processes)
+    except TokenUpdateLossError as exc:
+        record_property("completed_error_free_managers", "12")
+        record_property("token_race_result", exc.reason)
+        raise
+    record_property("completed_error_free_managers", "12")
+    record_property("token_race_result", "all_updates_retained")
 
 
 def _manage(path, operation):
