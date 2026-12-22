@@ -58,6 +58,7 @@ def test_an_undefined_role_is_refused(home):
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_custom_role_from_roles_yaml(home):
     (home / "roles.yaml").write_text(ROLES, encoding="utf-8")
     os.chmod(home / "roles.yaml", 0o600)

@@ -23,6 +23,7 @@ from vmware_policy.tokens import TokenError, TokenStore  # noqa: E402
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_v2_file_owned_by_someone_else_is_refused(tmp_path, monkeypatch):
     """MEDIUM-1: a planted name:sha256:admin line must not become an admin token."""
     f = tmp_path / "mcp-tokens"
@@ -34,6 +35,7 @@ def test_v2_file_owned_by_someone_else_is_refused(tmp_path, monkeypatch):
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_v2_file_in_a_directory_others_can_write_is_refused(tmp_path):
     d = tmp_path / "ops"
     d.mkdir()
@@ -48,6 +50,7 @@ def test_v2_file_in_a_directory_others_can_write_is_refused(tmp_path):
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_a_chmod_alone_is_seen_by_a_running_token_store(tmp_path):
     """LOW-1: (inode, mtime, size) does not change on chmod; the checks must still rerun."""
     f = tmp_path / "mcp-tokens"
@@ -86,6 +89,7 @@ def test_enable_does_not_quietly_make_post_opt_in_legacy_lines_admin(tmp_path):
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_a_chmod_alone_is_seen_by_a_running_role_file(enabled, ops_home):  # noqa: F811
     rf = roles.RoleFile()
     assert rf.get("ops")[0] is not None
@@ -95,6 +99,7 @@ def test_a_chmod_alone_is_seen_by_a_running_role_file(enabled, ops_home):  # noq
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_a_server_audits_what_roles_yaml_now_says(enabled, ops_home):  # noqa: F811
     """MEDIUM-4: changing what a role may do leaves a row with the file's digest."""
     rf = roles.RoleFile(audit_reloads=True)
@@ -244,6 +249,7 @@ def test_a_missing_roles_file_is_one_reload_row_not_one_per_call(ops_home):  # n
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_enable_refuses_up_front_in_a_directory_others_can_write(tmp_path):
     """Review L-1: opting in succeeded, then every server refused to start."""
     d = tmp_path / "ops"
@@ -260,6 +266,7 @@ def test_enable_refuses_up_front_in_a_directory_others_can_write(tmp_path):
 
 
 @pytest.mark.unit
+@pytest.mark.skipif(os.name != "posix", reason="requires verifiable POSIX permissions")
 def test_a_later_chmod_of_the_directory_is_seen(tmp_path):
     d = tmp_path / "ops"
     d.mkdir()
