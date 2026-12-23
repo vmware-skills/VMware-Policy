@@ -21,6 +21,7 @@ vCenter: every caller of an endpoint acts with that server's account (D-12).
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import hmac
 import os
@@ -28,6 +29,7 @@ import re
 import secrets
 import stat
 import threading
+import time
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -168,21 +170,107 @@ def _write_v2(path: Path, entries: Mapping[str, tuple[str, str]]) -> None:
     )
 
 
+# Serialize Windows management threads before entering the shared file-region lock.
+_WINDOWS_MANAGEMENT_LOCK = threading.Lock()
+
+
+_WINDOWS_REGION_WAIT_SECONDS = 10.0
+_WINDOWS_REGION_POLL_SECONDS = 0.05
+
+
+def _acquire_windows_region(fd: int, crt) -> None:
+    """Wait for this region only; non-contention failures leave immediately."""
+    deadline = time.monotonic() + _WINDOWS_REGION_WAIT_SECONDS
+    last_busy: OSError | None = None
+    while True:
+        if time.monotonic() >= deadline:
+            raise TokenError(
+                "Timed out waiting 10 seconds for the token management lock. "
+                "Token files were not changed."
+            ) from last_busy
+        # Seek errors are outside the contention handler, even if errno is EACCES.
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            crt.locking(fd, crt.LK_NBLCK, 1)
+        except OSError as exc:
+            if exc.errno != errno.EACCES or getattr(exc, "winerror", None) not in (None, 33):
+                raise
+            last_busy = exc
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(_WINDOWS_REGION_POLL_SECONDS, remaining))
+        else:
+            return
+
+
+@contextlib.contextmanager
+def _windows_exclusive(path: Path) -> Iterator[None]:
+    with _WINDOWS_MANAGEMENT_LOCK:
+        try:
+            import msvcrt
+        except ImportError as exc:
+            raise TokenError(
+                "Token updates require an available locking backend. Token files were not changed."
+            ) from exc
+        fd: int | None = None
+        acquired = False
+        entered = False
+        cleanup_error: OSError | None = None
+        try:
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(path.with_name(path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+                os.set_inheritable(fd, False)
+            except OSError as exc:
+                raise TokenError(
+                    "Cannot open the token management lock. Token files were not changed."
+                ) from exc
+            try:
+                _acquire_windows_region(fd, msvcrt)
+            except OSError as exc:
+                raise TokenError(
+                    "Cannot acquire the token management lock. Token files were not changed. "
+                    "Check other token managers before retrying."
+                ) from exc
+            acquired = True
+            entered = True
+            yield
+        finally:
+            if acquired:
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                except OSError as exc:
+                    cleanup_error = exc
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError as exc:
+                    cleanup_error = cleanup_error or exc
+            if cleanup_error is not None:
+                outcome = (
+                    "The token update may already be committed. Verify saved state before retrying."
+                    if entered else "Token files were not changed."
+                )
+                raise TokenError(
+                    f"Token management lock cleanup failed. {outcome}"
+                ) from cleanup_error
+
+
 @contextlib.contextmanager
 def _exclusive(path: Path) -> Iterator[None]:
-    """Serialize read-modify-write of the token files across processes (POSIX).
+    """Serialize legacy/v2 management transactions on a stable lock file.
 
-    Two concurrent `token create` runs would otherwise each read the file, add
-    their entry and write it back, and one entry would be lost. On platforms
-    without fcntl the commands run unlocked (they are interactive, one at a time).
-    The same lock covers the legacy and the v2 file.
+    POSIX uses flock; Windows adds a thread lock and an offset-zero byte lock.
+    Readers do not acquire this management lock.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
     try:
         import fcntl
     except ImportError:
-        yield
+        with _windows_exclusive(path):
+            yield
         return
+    path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path.with_name(path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
