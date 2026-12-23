@@ -163,6 +163,47 @@ class TokenUpdateLossError(AssertionError):
         super().__init__(f"token-race-result={reason}")
 
 
+
+def _collect_manager_results(workers, results, *, processes, record_property=None):
+    deadline = time.monotonic() + 60
+    rows = []
+    try:
+        # Drain while children are alive: Queue feeder threads must flush before exit.
+        while len(rows) < len(workers):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                rows.append(results.get(timeout=min(0.1, remaining)))
+            except queue.Empty:
+                if not any(worker.is_alive() for worker in workers):
+                    break
+        for worker in workers:
+            worker.join(max(0, deadline - time.monotonic()))
+        alive = [worker for worker in workers if worker.is_alive()]
+        if record_property is not None:
+            record_property("manager_diagnostics", json.dumps([row[3] for row in rows]))
+            record_property("manager_exit_state", json.dumps([
+                {"name": worker.name, "pid": worker.pid if processes else None,
+                 "alive": worker.is_alive(),
+                 "exitcode": worker.exitcode if processes else None}
+                for worker in workers
+            ]))
+        assert not alive, "token managers did not exit within the test window"
+        if processes:
+            assert all(worker.exitcode == 0 for worker in workers), "token manager process failed"
+        assert len(rows) == len(workers), "token manager results missing"
+        return rows
+    finally:
+        if processes:
+            for worker in workers:
+                if worker.is_alive():
+                    worker.terminate()
+                    worker.join(5)
+            results.close()
+            results.join_thread()
+
+
 def _create_group(path, role_mode, *, processes, windows_shim=False, record_property=None):
     ctx = multiprocessing.get_context("spawn") if processes else None
     start = ctx.Barrier(12) if ctx else threading.Barrier(12)
@@ -178,20 +219,9 @@ def _create_group(path, role_mode, *, processes, windows_shim=False, record_prop
     ]
     for worker in workers:
         worker.start()
-    deadline = time.monotonic() + 60
-    for worker in workers:
-        worker.join(max(0, deadline - time.monotonic()))
-    alive = [worker for worker in workers if worker.is_alive()]
-    for worker in alive:
-        if processes:
-            worker.terminate()
-            worker.join(5)
-    assert not alive, "token managers did not exit within the test window"
-    if processes:
-        assert all(worker.exitcode == 0 for worker in workers), "token manager process failed"
-    rows = [results.get(timeout=5) for _ in workers]
-    if record_property is not None:
-        record_property("manager_diagnostics", json.dumps([row[3] for row in rows]))
+    rows = _collect_manager_results(
+        workers, results, processes=processes, record_property=record_property
+    )
     errors = [error for _, _, error, _ in rows if error]
     assert not errors, f"token manager errors: {errors}"
     if tokens.list_tokens(path) != sorted(f"user{i}" for i in range(12)):
@@ -201,9 +231,6 @@ def _create_group(path, role_mode, *, processes, windows_shim=False, record_prop
     if not valid:
         raise TokenUpdateLossError("invalid_returned_secret")
     assert all(store.role_of(f"user{i}") == ("reader" if role_mode else "admin") for i in range(12))
-    if processes:
-        results.close()
-        results.join_thread()
 
 
 @pytest.mark.parametrize("role_mode", [False, True], ids=["legacy", "v2"])
@@ -355,16 +382,7 @@ def _mixed_group(tmp_path, *, processes):
         ]
     for worker in workers:
         worker.start()
-    deadline = time.monotonic() + 60
-    for worker in workers:
-        worker.join(max(0, deadline - time.monotonic()))
-    alive = [worker for worker in workers if worker.is_alive()]
-    for worker in alive:
-        if processes:
-            worker.terminate()
-            worker.join(5)
-    assert not alive, "mixed token managers did not exit"
-    outcomes = dict(results.get(timeout=5) for _ in operations)
+    outcomes = dict(_collect_manager_results(workers, results, processes=processes))
     assert not any("unexpected" in result for result in outcomes.values())
     actual = _projection(path, outcomes)
     store = tokens.TokenStore(path)
@@ -381,9 +399,6 @@ def _mixed_group(tmp_path, *, processes):
         serial_outcomes = {operation: _manage(serial, operation) for operation in ordering}
         serial_results.append(_projection(serial, serial_outcomes))
     assert actual in serial_results, "mixed operations must match a complete serial ordering"
-    if processes:
-        results.close()
-        results.join_thread()
 
 
 def test_windows_adapter_mixed_operations_are_serializable(tmp_path, windows_adapter):
@@ -693,3 +708,31 @@ def test_lock_observations_keep_underlying_error_and_timing():
     assert events[0]["phase"] == "acquire" and not events[0]["ok"]
     assert events[0]["elapsed_seconds"] >= 0
     assert events[0]["errors"] == [{"type": "PermissionError", "errno": 13, "winerror": 33}]
+
+
+class _LargeDiagnosticQueue:
+    def __init__(self, queue):
+        self.queue = queue
+
+    def put(self, row):
+        row[3]['transport_padding'] = 'x' * 131072
+        self.queue.put(row)
+
+
+def _large_diagnostic_worker(path, role_mode, name, start, results, delay, windows_shim):
+    _create_worker(
+        path, role_mode, name, start, _LargeDiagnosticQueue(results), delay, windows_shim
+    )
+
+
+def test_process_results_are_drained_before_join(tmp_path, monkeypatch):
+    path = tmp_path / 'mcp-tokens'
+    _seed(path, False)
+    monkeypatch.setattr(__import__(__name__, fromlist=['_create_worker']),
+                        '_create_worker', _large_diagnostic_worker)
+    properties = {}
+    _create_group(path, False, processes=True, windows_shim=os.name != 'nt',
+                  record_property=properties.__setitem__)
+    diagnostics = json.loads(properties['manager_diagnostics'])
+    assert len(diagnostics) == 12
+    assert all(len(row['transport_padding']) == 131072 for row in diagnostics)
