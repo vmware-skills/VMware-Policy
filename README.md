@@ -38,7 +38,7 @@ Synthetic-data GIF; video includes redacted historical screenshots. [Download th
 Install the published CLI and inspect its commands:
 
 ```sh
-uv tool install vmware-policy==1.26.0
+uv tool install vmware-policy==1.26.1
 vmware-audit --help
 ```
 

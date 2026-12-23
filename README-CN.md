@@ -38,7 +38,7 @@ GIF 使用合成数据；视频包含脱敏的历史截图。[下载家族 AI �
 安装已发布 CLI，并查看可用命令：
 
 ```sh
-uv tool install vmware-policy==1.26.0
+uv tool install vmware-policy==1.26.1
 vmware-audit --help
 ```
 
