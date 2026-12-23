@@ -1,5 +1,7 @@
 # VMware-Policy
 
+MCP 接入：[定位、连接方式、安全与审计指南](https://github.com/vmware-skills/marketplace/blob/main/docs/mcp-guide-CN.md)。
+
 <!-- weekly-highlights:2026-12-07:start -->
 ## 本周更新 — 2026 年 12 月 7–13 日
 

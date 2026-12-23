@@ -1,5 +1,7 @@
 # VMware-Policy
 
+MCP onboarding: [positioning, connections, safety and audit](https://github.com/vmware-skills/marketplace/blob/main/docs/mcp-guide.md).
+
 <!-- weekly-highlights:2026-12-07:start -->
 ## This week — 7–13 December 2026
 
