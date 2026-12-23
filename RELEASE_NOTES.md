@@ -1,3 +1,11 @@
+## v1.26.1 (2026-12-23) — Windows token-management serialization
+
+- Serialize cooperating Windows threads/processes over legacy/v2 create, revoke, role changes and migration. Region acquisition uses a10-second monotonic budget and sleeps of at most50ms. Acquisition failure leaves token data unchanged; cleanup failures report possible committed state.
+- Include the previously merged cache identity and test portability fixes. POSIX flock and read-only authentication retain their existing paths.
+- Validation: source candidate full local regression917 passed/14 skipped; independent Windows PS5.1 fixed-package acceptance13 passed, four groups of12 managers completed. Original baseline failures/aggregate exit1 remain recorded. Job timeout termination, NTFS ACL/replacement and network filesystems remain unverified.
+
+中文：Windows协作管理器通过线程/区域锁串行化legacy/v2四管理事务，10秒区域获取预算、最多50ms睡眠；失败时保留写前拒绝或可能已提交的准确结果。包含既有缓存身份与测试移植修复。原生PS5.1的13项通过，四组各12管理者完成；Job超时终止及ACL/替换/网络文件系统边界未验。
+
 ## v1.26.0 (2026-11-19) — Compatible MCP result contracts
 
 - Failed MCP calls add `structuredContent.vmware_error` with string `error` and nullable `hint`, retaining legacy text and structured business fields. SDK ToolError frames use the same view; success/preview values, Python tool returns, cancellation and audit/Policy behavior remain unchanged.
