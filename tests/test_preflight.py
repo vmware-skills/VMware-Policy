@@ -50,6 +50,7 @@ def test_forged_runtime_current_pid_and_nonce_remain_unknown(tmp_path):
             {
                 "schema_version": 1,
                 "kind": "deployment_runtime_evidence",
+                "skill": "monitor",
                 "phase": "configured_prebind",
                 "measurement_scope": "effective_at_capture",
                 "current_effective": True,
@@ -68,6 +69,10 @@ def test_forged_runtime_current_pid_and_nonce_remain_unknown(tmp_path):
     report = preflight.build_report(value)
     assert report["current_effective"] == "unknown"
     assert row(report, "runtime")["status"] == "unknown"
+    assert row(report, "runtime")["reason_code"] == (
+        "serialized_observation_unverified_unknown_current"
+    )
+    assert row(report, "runtime")["value"]["process_id_claimed"] == os.getpid()
     assert "OPAQUE-SENTINEL" not in json.dumps(report)
     assert "unknown" in preflight.render_text(report)
 
