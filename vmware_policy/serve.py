@@ -325,10 +325,21 @@ def assert_auth_enforced(app: Any, path: str, opts: ServeOptions) -> None:
         )
 
 
-def run(server: Any, opts: ServeOptions) -> None:
+def _export_evidence(server: Any, opts: ServeOptions, exposure: Any, path: Path) -> None:
+    from vmware_policy.deployment_runtime import EvidenceError, export_startup
+    try:
+        export_startup(server, opts, exposure, path)
+    except EvidenceError as exc:
+        raise ServeError(str(exc)) from exc
+
+
+def run(server: Any, opts: ServeOptions, *, deployment_evidence: Path | None = None,
+        exposure_result: Any = None) -> None:
     """Configure and serve. Blocks until the server stops."""
     surface = configure(server, opts)
     if surface == "mcp-stdio":
+        if deployment_evidence is not None:
+            _export_evidence(server, opts, exposure_result, deployment_evidence)
         server.run()  # FastMCP's default transport is stdio
         return
 
@@ -337,6 +348,8 @@ def run(server: Any, opts: ServeOptions) -> None:
     app = server.streamable_http_app()
     server.session_manager.session_idle_timeout = opts.idle_timeout
     assert_auth_enforced(app, server.settings.streamable_http_path, opts)
+    if deployment_evidence is not None:
+        _export_evidence(server, opts, exposure_result, deployment_evidence)
     scheme = "https" if opts.transport == "https" else "http"
     names = ", ".join(opts.public_names) or opts.host
     print(
@@ -405,6 +418,7 @@ def run_server(
     public_name: str | None = None,
     token_file: str | None = None,
     pooled: bool = False,
+    deployment_evidence: str | Path | None = None,
 ) -> None:
     """What every skill's ``main()`` calls: apply exposure, check the transport, serve.
 
@@ -419,7 +433,7 @@ def run_server(
     # Roles validate names against the full registry, hidden tools included (R2-Ma),
     # so it is recorded before exposure removes anything.
     _record_registry(server, skill)
-    apply_or_exit(server, skill=skill, expose=expose, allow_write=allow_write)
+    exposure_result = apply_or_exit(server, skill=skill, expose=expose, allow_write=allow_write)
     names = tuple(n.strip() for n in (public_name or "").split(",") if n.strip())
     opts = ServeOptions(
         skill=skill,
@@ -433,7 +447,11 @@ def run_server(
         pooled=pooled,
     )
     try:
-        run(server, opts)
+        if deployment_evidence is None:
+            run(server, opts)
+        else:
+            run(server, opts, deployment_evidence=Path(deployment_evidence),
+                exposure_result=exposure_result)
     except ServeError as exc:
         print(f"vmware-{skill.replace('_', '-')} MCP server not started: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc

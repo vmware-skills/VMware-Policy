@@ -80,3 +80,5 @@ Part of [VMware Skills](https://github.com/vmware-skills/marketplace): 15 skills
 Policy 1.26.0 adds a common structured error view while preserving legacy text and success values. Offset-capable clients terminate on `next_offset`, not `truncated`. See the [contract and rollout notes](https://github.com/vmware-skills/VMware-Policy/blob/main/skills/vmware-policy/references/mcp-result-contract.md).
 
 Testing: [local tests and validation boundaries](TESTING.md).
+
+[Local deployment checks (candidate)](docs/deployment-check.md): explicit local manifest/report and optional service startup evidence.

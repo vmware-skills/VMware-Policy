@@ -1,0 +1,429 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Deployment report v1",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind",
+        "report_id",
+        "generated_at_utc",
+        "skill",
+        "manifest_observed_at_utc",
+        "report_status",
+        "current_effective",
+        "identity_scope",
+        "identity",
+        "checks"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "kind": {
+          "const": "deployment_security_report"
+        },
+        "report_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "generated_at_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "skill": {
+          "enum": [
+            "aiops",
+            "aria",
+            "avi",
+            "debug",
+            "log_insight",
+            "monitor",
+            "pilot",
+            "policy",
+            "privateai",
+            "storage",
+            "vdi",
+            "vks"
+          ]
+        },
+        "manifest_observed_at_utc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "report_status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unknown",
+            "error"
+          ]
+        },
+        "current_effective": {
+          "const": "unknown"
+        },
+        "identity_scope": {
+          "const": "this_preflight_process_not_service"
+        },
+        "identity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "policy_version",
+            "python",
+            "packages"
+          ],
+          "properties": {
+            "policy_version": {
+              "type": "string"
+            },
+            "python": {
+              "type": "string"
+            },
+            "packages": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "status",
+              "reason_code",
+              "source",
+              "scope",
+              "value"
+            ],
+            "properties": {
+              "id": {
+                "enum": [
+                  "exposure",
+                  "transport",
+                  "listener_tls",
+                  "backend_tls",
+                  "policy_bypass",
+                  "runtime",
+                  "tokens",
+                  "token_permissions",
+                  "roles",
+                  "audit"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unknown",
+                  "error",
+                  "not_applicable"
+                ]
+              },
+              "reason_code": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "value": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allow_write_count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "usable_count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "custom_role_count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "invalid_role_count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "size_bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "process_id_claimed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "token_count_claimed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "usable_token_count_claimed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "tool_count_claimed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "unrecognized_tool_count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "public_name_present": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "certificate_present": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "key_present": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "verify_ssl": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "declared": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "active_claimed": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "roles_enabled": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "exists": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "sidecars_present": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "roles_enabled_claimed": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "bearer_verifier_attached_claimed": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "listener_tls_configured_claimed": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "listener_tls_certificate_provided_claimed": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "listener_tls_key_provided_claimed": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "policy_bypass_present_claimed": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "policy_bypass_active_claimed": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "enum": [
+                      "all",
+                      "read"
+                    ]
+                  },
+                  "actual_retained_tools": {
+                    "type": "null"
+                  },
+                  "transport": {
+                    "enum": [
+                      "stdio",
+                      "http",
+                      "https",
+                      null
+                    ]
+                  },
+                  "bind_scope": {
+                    "enum": [
+                      "loopback",
+                      "non_loopback",
+                      "unknown",
+                      "unverified_name"
+                    ]
+                  },
+                  "port": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "reachability": {
+                    "const": "not_tested"
+                  },
+                  "trust_chain": {
+                    "const": "not_observed"
+                  },
+                  "verdicts": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "ok",
+                        "too_open",
+                        "unknown",
+                        "missing"
+                      ]
+                    }
+                  },
+                  "acl_verification": {
+                    "const": "not_implemented"
+                  },
+                  "activation": {
+                    "const": "unknown"
+                  },
+                  "current_records": {
+                    "type": "null"
+                  },
+                  "writeability": {
+                    "const": "unknown"
+                  },
+                  "observed_at_utc": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "instance_id_claimed": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "phase_claimed": {
+                    "const": "configured_prebind"
+                  },
+                  "transport_claimed": {
+                    "enum": [
+                      "stdio",
+                      "http",
+                      "https"
+                    ]
+                  },
+                  "bind_scope_claimed": {
+                    "enum": [
+                      "loopback",
+                      "non_loopback",
+                      "unverified_name"
+                    ]
+                  },
+                  "exposure_mode_claimed": {
+                    "enum": [
+                      "all",
+                      "read"
+                    ]
+                  },
+                  "recognized_tools_claimed": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "recognized_retained_writes_claimed": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "report_status",
+        "current_effective",
+        "reason_code",
+        "remedy"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "report_status": {
+          "const": "error"
+        },
+        "current_effective": {
+          "const": "unknown"
+        },
+        "reason_code": {
+          "const": "invalid_manifest_or_arguments"
+        },
+        "remedy": {
+          "const": "Check the version-1 manifest, readable references and --format."
+        }
+      }
+    }
+  ]
+}
