@@ -44,7 +44,7 @@ def test_export_captures_actual_filtered_startup_not_reachability(tmp_path, monk
     monkeypatch.setenv("VMWARE_TEST_MCP_EXPOSE", "all")
     monkeypatch.setattr(app, "run", lambda **kw: calls.append(path.exists()))
     serve.run_server(app, skill="test", expose="read", deployment_evidence=path)
-    value = json.loads(path.read_text())
+    value = json.loads(path.read_text(encoding="utf-8"))
     assert calls == [True]
     assert value["schema_version"] == 1
     assert value["phase"] == "configured_prebind"
@@ -63,13 +63,13 @@ def test_export_captures_actual_filtered_startup_not_reachability(tmp_path, monk
 
 def test_existing_output_is_preserved_and_service_stops(tmp_path, monkeypatch):
     path = tmp_path / "evidence.json"
-    path.write_text("preserve")
+    path.write_text("preserve", encoding="utf-8")
     app = server()
     calls = []
     monkeypatch.setattr(app, "run", lambda **kw: calls.append(True))
     with pytest.raises(SystemExit) as exc:
         serve.run_server(app, skill="test", deployment_evidence=path)
-    assert exc.value.code == 2 and path.read_text() == "preserve" and not calls
+    assert exc.value.code == 2 and path.read_text(encoding="utf-8") == "preserve" and not calls
 
 
 def test_export_hides_secret_paths_and_public_names(tmp_path, monkeypatch):
@@ -84,7 +84,7 @@ def test_export_hides_secret_paths_and_public_names(tmp_path, monkeypatch):
         key=str(tmp_path / "PRIVATE-KEY-SENTINEL"),
         deployment_evidence=path,
     )
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     assert "SENTINEL" not in text
     assert json.loads(text)["transport"] == "stdio"
 
@@ -121,19 +121,19 @@ def test_network_snapshot_is_measured_after_actual_auth_configuration(tmp_path, 
     serve.run_server(
         app, skill="test", transport="http", host="127.0.0.1", deployment_evidence=path
     )
-    value = json.loads(path.read_text())
+    value = json.loads(path.read_text(encoding="utf-8"))
     assert observed == [True]
     assert value["phase"] == "configured_prebind" and value["reachability"] == "not_tested"
     assert value["network_auth"]["bearer_verifier_attached"] is True
     assert value["network_auth"]["usable_token_count"] == 1
     assert value["network_auth"]["roles_enabled"] is False
     assert value["network_auth"]["token_file_permissions"]["v2"] == "not_applicable"
-    assert secret not in path.read_text() and str(tokens.token_file()) not in path.read_text()
+    assert secret not in path.read_text(encoding="utf-8") and str(tokens.token_file()) not in path.read_text(encoding="utf-8")
 
 
 def test_symlink_destination_preserves_target(tmp_path, monkeypatch):
     target = tmp_path / "owned.json"
-    target.write_text("preserved")
+    target.write_text("preserved", encoding="utf-8")
     link = tmp_path / "link.json"
     try:
         link.symlink_to(target)
@@ -146,4 +146,4 @@ def test_symlink_destination_preserves_target(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "run", lambda **kw: calls.append(True))
     with pytest.raises(SystemExit) as exc:
         serve.run_server(app, skill="test", deployment_evidence=link)
-    assert exc.value.code == 2 and not calls and target.read_text() == "preserved"
+    assert exc.value.code == 2 and not calls and target.read_text(encoding="utf-8") == "preserved"

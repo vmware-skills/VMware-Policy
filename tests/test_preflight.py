@@ -63,7 +63,7 @@ def test_forged_runtime_current_pid_and_nonce_remain_unknown(tmp_path):
                 "secret": "OPAQUE-SENTINEL",
             }
         )
-    )
+    , encoding="utf-8")
     value = minimal()
     value["references"] = {"runtime_evidence": str(snapshot)}
     report = preflight.build_report(value)
@@ -110,7 +110,7 @@ def test_no_audit_engine_or_network_request(monkeypatch):
 def test_private_token_content_and_hash_never_leave_report(tmp_path):
     token = tmp_path / "mcp-tokens"
     digest = "a" * 64
-    token.write_text("PRIVATE-TOKEN-NAME:" + digest + "\n")
+    token.write_text("PRIVATE-TOKEN-NAME:" + digest + "\n", encoding="utf-8")
     token.chmod(0o600)
     value = minimal()
     value["references"] = {"token_file": str(token)}
@@ -126,7 +126,7 @@ def test_unknown_permissions_remain_unknown(tmp_path, monkeypatch):
     from vmware_policy import fsperms
 
     token = tmp_path / "mcp-tokens"
-    token.write_text("n:" + ("a" * 64) + "\n")
+    token.write_text("n:" + ("a" * 64) + "\n", encoding="utf-8")
     token.chmod(0o600)
     monkeypatch.setattr(fsperms, "POSIX_PERMISSIONS", False)
     value = minimal()
@@ -137,7 +137,7 @@ def test_unknown_permissions_remain_unknown(tmp_path, monkeypatch):
 
 def test_malformed_roles_error_has_no_raw_text(tmp_path):
     p = tmp_path / "roles.yaml"
-    p.write_text("roles: PRIVATE-ROLE-SENTINEL")
+    p.write_text("roles: PRIVATE-ROLE-SENTINEL", encoding="utf-8")
     p.chmod(0o600)
     value = minimal()
     value["references"] = {"roles_file": str(p)}
@@ -153,7 +153,7 @@ def test_expected_consumer_skill_is_checked():
 
 def test_public_cli_json_and_text_share_verdict(tmp_path, capsys):
     p = tmp_path / "manifest.json"
-    p.write_text(json.dumps(minimal()))
+    p.write_text(json.dumps(minimal()), encoding="utf-8")
     code = preflight.main(["--manifest", str(p), "--format", "json"], skill="monitor")
     report = json.loads(capsys.readouterr().out)
     assert code == 2 and report["report_status"] == "unknown"
@@ -164,7 +164,7 @@ def test_public_cli_json_and_text_share_verdict(tmp_path, capsys):
 
 def test_bad_manifest_and_cli_inputs_do_not_echo_private_values(tmp_path, capsys):
     p = tmp_path / "PRIVATE-PATH-SENTINEL.json"
-    p.write_text('{"secret":"OPAQUE-SECRET-SENTINEL",')
+    p.write_text('{"secret":"OPAQUE-SECRET-SENTINEL",', encoding="utf-8")
     assert preflight.main(["--manifest", str(p), "--format", "json"]) == 2
     text = capsys.readouterr().out
     assert "SENTINEL" not in text and "Traceback" not in text
@@ -231,7 +231,7 @@ def test_runtime_projection_preserves_bounded_facts_but_never_trusts_file(tmp_pa
                 "observed_at_utc": "2020-01-01T00:00:00Z",
             }
         )
-    )
+    , encoding="utf-8")
     value = minimal()
     value["references"] = {"runtime_evidence": str(p)}
     report = preflight.build_report(value)
@@ -265,7 +265,7 @@ def test_no_ambient_preflight_env_mixed_into_manifest(monkeypatch):
 
 def test_duplicate_key_invalid_json_and_nonfile_references_are_safe(tmp_path, capsys):
     p = tmp_path / "manifest.json"
-    p.write_text('{"schema_version":1,"skill":"monitor","skill":"aiops"}')
+    p.write_text('{"schema_version":1,"skill":"monitor","skill":"aiops"}', encoding="utf-8")
     assert preflight.main(["--manifest", str(p)]) == 2
     assert json.loads(capsys.readouterr().out)["report_status"] == "error"
     value = minimal()
@@ -283,7 +283,7 @@ def test_policy_typer_entry_delegates_shared_report(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cli, "get_engine", forbidden)
     p = tmp_path / "manifest.json"
-    p.write_text(json.dumps(minimal()))
+    p.write_text(json.dumps(minimal()), encoding="utf-8")
     result = CliRunner().invoke(
         cli.app, ["deployment-check", "--manifest", str(p), "--format", "json"]
     )
@@ -298,9 +298,9 @@ def test_packaged_schemas_validate_examples_reports_and_error(capsys):
     import jsonschema
 
     data = resources.files("vmware_policy").joinpath("data")
-    schema = json.loads(data.joinpath("deployment_manifest_v1.schema.json").read_text())
-    example = json.loads(data.joinpath("deployment_manifest_v1.example.json").read_text())
-    report_schema = json.loads(data.joinpath("deployment_report_v1.schema.json").read_text())
+    schema = json.loads(data.joinpath("deployment_manifest_v1.schema.json").read_text(encoding="utf-8"))
+    example = json.loads(data.joinpath("deployment_manifest_v1.example.json").read_text(encoding="utf-8"))
+    report_schema = json.loads(data.joinpath("deployment_report_v1.schema.json").read_text(encoding="utf-8"))
     jsonschema.Draft202012Validator.check_schema(schema)
     jsonschema.Draft202012Validator.check_schema(report_schema)
     jsonschema.validate(example, schema)
