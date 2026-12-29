@@ -81,13 +81,13 @@ def test_two_calls_on_one_target_overlap_and_a_third_waits(ops_home):  # noqa: F
             for i in range(3):
                 tg.start_soon(_call, c, headers, "get_thing", {"target": "a", "delay": 0.4}, 10 + i)
 
-    t0 = time.monotonic()
     _run_app(server, flow)
-    elapsed = time.monotonic() - t0
     spans = sorted((s, e) for _, s, e in log)
     assert len(spans) == 3
     assert spans[1][0] < spans[0][1]  # first two overlap
     assert spans[2][0] >= min(spans[0][1], spans[1][1]) - 0.01  # third waited for a session
+    # Measure pooled work, excluding app startup and authenticated-session setup.
+    elapsed = max(end for _, end in spans) - min(start for start, _ in spans)
     assert elapsed < 1.1  # 2 rounds, not 3
     assert len(made) == 2 and all(s.max_users == 1 for s in made)
 
