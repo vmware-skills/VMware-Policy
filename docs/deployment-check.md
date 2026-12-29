@@ -1,4 +1,4 @@
-# Local deployment checks (candidate)
+# Local deployment checks
 
 [中文](deployment-check-CN.md)
 
@@ -7,10 +7,12 @@ explicit version-1 JSON projection and existing local references. It performs no
 VMware request, opens no listener, and does not load the consumer's config/doctor.
 It does not discover or modify OPS_HOME, rules, credentials or permissions.
 
-Use the reviewed paired Policy/Monitor/AIops candidate artifacts in an isolated
-acceptance environment. Published Policy versions without this API are refused
-by the new consumer command with exit 2; existing commands keep their behavior.
-The candidate does not change consumer dependency locks or release versions.
+Policy 1.27.0 introduces this API. Monitor 2.8.0 declares Policy >=1.27.0,<2.0
+as its minimum dependency; install exact releases in an isolated environment.
+Older Policy versions without this API are refused by the new consumer command
+with exit 2; existing commands keep their behavior. AIops's source adapter remains
+a separately tested candidate while its original TERM gap is open; this batch
+does not release AIops. Consumer dependency updates are delivered separately.
 
 ## Manifest
 
@@ -112,5 +114,5 @@ only the reviewed report/evidence files; a runtime export remains historical.
 Local tests use synthetic credentials/configs, actual CLI and SDK/ASGI startup
 contexts, and zero-write file comparisons. Windows/Python/PowerShell native
 results and any unavailable service conditions are recorded independently in the
-candidate PR/acceptance kit. No new platform RBAC, approval, durable-audit or
+release PR/acceptance records. No new platform RBAC, approval, durable-audit or
 writeability capability is provided by this command.

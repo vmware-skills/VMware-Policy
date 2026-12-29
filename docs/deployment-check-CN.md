@@ -1,4 +1,4 @@
-# 本地部署预检（候选）
+# 本地部署预检
 
 [English 正本](deployment-check.md)
 
@@ -6,8 +6,10 @@
 version-1 JSON 投影与已有本地引用。不请求 VMware、不监听、不加载消费者 config/doctor，
 不自动发现或修改 OPS_HOME、规则、凭据和权限。
 
-在隔离验收环境安装已审配对 Policy/Monitor/AIops 候选产物。已发布 Policy 缺此 API 时，
-消费者新命令友好退出 2；既有命令保持原行为。候选不修改消费者依赖锁或发行版本。
+Policy 1.27.0 提供此 API，Monitor 2.8.0 的最低依赖为 Policy >=1.27.0,<2.0；
+请在隔离环境安装准确发行版本。旧 Policy 缺此 API 时，新消费者命令友好退出2，既有命令保持。
+AIops 源码适配器仍为单独验收候选，原 TERM 缺项开放，本批不发布 AIops。
+消费者依赖更新分别交付。
 
 ## Manifest
 
