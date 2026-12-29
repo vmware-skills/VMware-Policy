@@ -1,3 +1,12 @@
+## Unreleased — local deployment preflight
+
+- Add a closed version-1 local manifest, typed security report and deployment-check
+  CLI. Distinguish declared configuration, in-process capture and unverified
+  historical file observations; audit checks read metadata only. See
+  [English](docs/deployment-check.md) / [中文](docs/deployment-check-CN.md).
+- 新增封闭 version-1 本地 manifest、分项报告与 deployment-check CLI，区分配置声明、进程捕获和
+  文件历史观察；普通审计检查仅 metadata，当前状态与可写性 unknown。
+
 ## v1.26.1 (2026-12-23) — Windows token-management serialization
 
 - Serialize cooperating Windows threads/processes over legacy/v2 create, revoke, role changes and migration. Region acquisition uses a10-second monotonic budget and sleeps of at most50ms. Acquisition failure leaves token data unchanged; cleanup failures report possible committed state.

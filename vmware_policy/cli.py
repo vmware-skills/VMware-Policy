@@ -54,6 +54,18 @@ app = typer.Typer(
 console = Console()
 
 
+@app.command("deployment-check")
+@cli_local("reads explicit local deployment evidence")
+def deployment_check(
+    manifest: str = typer.Option(..., "--manifest", help="Version-1 local manifest JSON"),
+    output_format: str = typer.Option("json", "--format", help="json or text"),
+) -> None:
+    """Read configured/historical evidence without opening a listener or audit engine."""
+    from vmware_policy.preflight import main
+
+    raise typer.Exit(main(["--manifest", manifest, "--format", output_format]))
+
+
 @app.command()
 @cli_local("reads the local audit database")
 def log(

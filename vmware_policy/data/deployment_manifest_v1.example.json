@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "skill": "monitor",
+  "configured": {
+    "transport": "stdio",
+    "backend_verify_ssl": true
+  },
+  "flags": {
+    "expose": "read",
+    "allow_write": []
+  },
+  "environment": {
+    "expose": "all",
+    "policy_disabled": false
+  }
+}

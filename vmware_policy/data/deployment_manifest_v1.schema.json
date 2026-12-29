@@ -1,0 +1,135 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "skill"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "type": "integer"
+    },
+    "skill": {
+      "enum": [
+        "aiops",
+        "aria",
+        "avi",
+        "debug",
+        "log_insight",
+        "monitor",
+        "pilot",
+        "policy",
+        "privateai",
+        "storage",
+        "vdi",
+        "vks"
+      ]
+    },
+    "observed_at_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "configured": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "transport": {
+          "enum": [
+            "stdio",
+            "http",
+            "https"
+          ]
+        },
+        "bind_host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "public_name_present": {
+          "type": "boolean"
+        },
+        "backend_verify_ssl": {
+          "type": "boolean"
+        },
+        "certificate_present": {
+          "type": "boolean"
+        },
+        "key_present": {
+          "type": "boolean"
+        }
+      }
+    },
+    "references": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "token_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "roles_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audit_db": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtime_evidence": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "flags": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expose": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(all|read|\\s*)$"
+        },
+        "allow_write": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expose": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(all|read)?$"
+        },
+        "allow_write": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "policy_disabled": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Deployment manifest v1"
+}
