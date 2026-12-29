@@ -1,4 +1,4 @@
-## Unreleased — local deployment preflight
+## v1.27.0 (2026-12-29) — Local deployment evidence
 
 - Add a closed version-1 local manifest, typed security report and deployment-check
   CLI. Distinguish declared configuration, in-process capture and unverified
@@ -6,6 +6,10 @@
   [English](docs/deployment-check.md) / [中文](docs/deployment-check-CN.md).
 - 新增封闭 version-1 本地 manifest、分项报告与 deployment-check CLI，区分配置声明、进程捕获和
   文件历史观察；普通审计检查仅 metadata，当前状态与可写性 unknown。
+
+Validation: fixed source and Windows deployment-check acceptance are reused; final-version artifact checks are recorded for this release. File observations remain historical/unknown-current. NTFS ACL, network filesystems, production instances and audit write probes remain untested.
+
+中文：复用已验固定源码及 Windows 部署预检验收，最终版本产物另核；文件观察保持历史/当前未知。NTFS ACL、网络文件系统、生产实例及审计写探针仍未测。
 
 ## v1.26.1 (2026-12-23) — Windows token-management serialization
 
@@ -22,14 +26,6 @@
 - Dependent skill migrations follow this library release. VDI/PrivateAI retain their legacy truncated semantics and add only next_offset in this stage.
 
 中文：失败帧新增统一错误视图，保留旧文本、业务字段、成功/预览结果与安全机制；提供公共分页 helper。先发布共享库再迁移组件，VDI/PrivateAI 本阶段保留旧 truncated 语义并增加 next_offset。
-
-## Unreleased
-
-- Serialize cooperating Windows token-management threads/processes with a stable CRT region lock and a 10-second monotonic nonblocking acquisition budget (poll intervals at most 50ms); fail before updates on lock acquisition errors and report possible committed state on cleanup errors. POSIX flock, formats and read-only authentication remain unchanged.
-- Windows协作token管理器新增线程/区域锁；加锁失败在写前拒绝，清理失败明确可能已提交；POSIX flock、格式及只读认证保持。
-
-- Include ctime and device identity in token-store cache stamps so inode reuse with a restored mtime does not hide revocation; add a deterministic Linux-collision regression.
-- token 缓存指纹补充 ctime 与设备标识，防止 inode 复用且 mtime 恢复时漏掉撤销，并补充确定性回归。
 
 ## v1.24.4 — audit error minimization and undo-store recovery
 
